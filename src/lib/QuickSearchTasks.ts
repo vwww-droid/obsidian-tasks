@@ -53,8 +53,8 @@ export function findTasksByDescription(tasks: readonly Task[], query: string): T
 // Helper functions for checking eligibility, independent of query string.
 // -----------------------------------------------------------------------
 
-function shouldIncludeTaskInSearch(task: Task): boolean {
-    return !task.isDone;
+function shouldIncludeTaskInSearch(task: Task, includeCompleted: boolean): boolean {
+    return includeCompleted || !task.isDone;
 }
 
 function getGlobalQueryFilters(): Filter[] {
@@ -107,8 +107,9 @@ function getQuickSearchMatch(
     globalQueryFilters: Filter[],
     searchInfo: SearchInfo,
     matchDescription: TaskDescriptionMatcher,
+    includeCompleted: boolean,
 ): ScoredTaskMatch | null {
-    if (!shouldIncludeTaskInSearch(task)) {
+    if (!shouldIncludeTaskInSearch(task, includeCompleted)) {
         return null;
     }
 
@@ -133,10 +134,11 @@ function findTaskMatches(
     // such as to tell Tasks to ignore tasks that are in their Template folder.
     // So we want Quick Search to only return tasks that match the filters in the Global Query.
     const globalQueryFilters = getGlobalQueryFilters();
+    const { includeCompleted } = getSettings().quickSearch;
 
     const matches: ScoredTaskMatch[] = [];
     for (const task of tasks) {
-        const match = getQuickSearchMatch(task, globalQueryFilters, searchInfo, matchDescription);
+        const match = getQuickSearchMatch(task, globalQueryFilters, searchInfo, matchDescription, includeCompleted);
         if (match !== null) {
             matches.push(match);
         }

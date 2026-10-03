@@ -9,7 +9,7 @@ publish: true
 
 ## Introduction
 
-Use the `Tasks: Quick search` command to find an incomplete task recognised by Tasks anywhere in your vault. If you use a [[Global Filter]], only tasks that match it are searchable. Similarly, if you use a [[Global Query]], only tasks that match it are searchable.
+Use the `Tasks: Quick search` command to find a task recognised by Tasks anywhere in your vault. If you use a [[Global Filter]], only tasks that match it are searchable. Similarly, if you use a [[Global Query]], only tasks that match it are searchable.
 
 You can assign a hotkey to `Tasks: Quick search` in Obsidian's [Hotkeys settings](https://help.obsidian.md/Customization/Hotkeys).
 
@@ -21,6 +21,8 @@ You can assign a hotkey to `Tasks: Quick search` in Obsidian's [Hotkeys settings
 Start typing in the search dialog to filter tasks by their description. By default, Quick Search uses case-insensitive fuzzy matching. The characters in your search must appear in the same order, but they do not need to be next to each other.
 
 Select the settings icon to open the Quick search options. Turn off `Fuzzy matching` to use case-insensitive substring matching, where the text you type must appear as one continuous sequence. The setting remains in effect after you reload Obsidian.
+
+Quick Search excludes completed tasks by default. Turn on `Include completed tasks` in the same options dialog to search them too. This includes tasks with Done, Cancelled, and Non-Task status types. The setting remains in effect after you reload Obsidian. A Global Query such as `not done` still excludes completed tasks.
 
 ![Quick search options with Fuzzy matching enabled](../images/quick-search-options.png)
 <span class="caption">Quick search options with Fuzzy matching enabled</span>

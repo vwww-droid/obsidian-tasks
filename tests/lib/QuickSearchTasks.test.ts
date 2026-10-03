@@ -1,5 +1,6 @@
 import moment from 'moment';
 import { findTasksByDescription } from '../../src/lib/QuickSearchTasks';
+import { StatusConfiguration, StatusType } from '../../src/Statuses/StatusConfiguration';
 import { Status } from '../../src/Statuses/Status';
 import { TaskBuilder } from '../TestingTools/TaskBuilder';
 import { fromLines } from '../TestingTools/TestHelpers';
@@ -68,28 +69,67 @@ describe('test data', () => {
 
 describe('search eligibility', () => {
     it('should return only incomplete tasks', () => {
-        expect(searchTasks(tasks, 'release', { fuzzyMatching: false })).toEqual([
+        expect(searchTasks(tasks, 'release', { fuzzyMatching: false, includeCompleted: false })).toEqual([
             reviewRELEASEChecklist,
             writeReleaseNotes,
         ]);
     });
 
     it('should not show results until the user enters a search query', () => {
-        expect(searchTasks(tasks, '', { fuzzyMatching: false })).toHaveLength(0);
-        expect(searchTasks(tasks, '   ', { fuzzyMatching: false })).toHaveLength(0);
+        expect(searchTasks(tasks, '', { fuzzyMatching: false, includeCompleted: false })).toHaveLength(0);
+        expect(searchTasks(tasks, '   ', { fuzzyMatching: false, includeCompleted: false })).toHaveLength(0);
+    });
+});
+
+describe('including completed tasks', () => {
+    it.each([true, false])('should honour all completion status types with fuzzy matching %s', (fuzzyMatching) => {
+        const statuses = [
+            Status.TODO,
+            Status.IN_PROGRESS,
+            Status.ON_HOLD,
+            Status.DONE,
+            Status.CANCELLED,
+            Status.NON_TASK,
+            new Status(new StatusConfiguration('z', 'Archived', ' ', true, StatusType.DONE)),
+        ];
+        const candidates = statuses.map((status, index) =>
+            new TaskBuilder().description(`Release ${index}`).status(status).build(),
+        );
+
+        expect(searchTasks(candidates, 'release', { fuzzyMatching, includeCompleted: false })).toEqual(
+            candidates.slice(0, 3),
+        );
+        expect(searchTasks(candidates, 'release', { fuzzyMatching, includeCompleted: true })).toEqual(candidates);
+        expect(searchTasks(candidates, '', { fuzzyMatching, includeCompleted: true })).toEqual([]);
+        expect(searchTasks(candidates, '   ', { fuzzyMatching, includeCompleted: true })).toEqual([]);
+    });
+
+    it.each([true, false])('should still apply the Global Query with fuzzy matching %s', (fuzzyMatching) => {
+        GlobalQuery.getInstance().set('not done');
+        expect(searchTasks(tasks, 'release', { fuzzyMatching, includeCompleted: true })).toEqual(
+            fuzzyMatching ? [writeReleaseNotes, reviewRELEASEChecklist] : [reviewRELEASEChecklist, writeReleaseNotes],
+        );
+        GlobalQuery.getInstance().set('path includes Archive');
+        expect(searchTasks(tasks, 'release', { fuzzyMatching, includeCompleted: true })).toEqual([releaseCompleted]);
+    });
+
+    it('should retain the selected description matching mode for completed tasks', () => {
+        const task = new TaskBuilder().description('Todo task').status(Status.DONE).build();
+        expect(searchTasks([task], 'tdo', { fuzzyMatching: true, includeCompleted: true })).toEqual([task]);
+        expect(searchTasks([task], 'tdo', { fuzzyMatching: false, includeCompleted: true })).toEqual([]);
     });
 });
 
 describe('description matching', () => {
     it('should match descriptions ignoring case', () => {
-        expect(searchTasks(tasks, 'release', { fuzzyMatching: false })).toEqual([
+        expect(searchTasks(tasks, 'release', { fuzzyMatching: false, includeCompleted: false })).toEqual([
             reviewRELEASEChecklist,
             writeReleaseNotes,
         ]);
     });
 
     it('should not match task tags', () => {
-        expect(searchTasks(tasks, '#release', { fuzzyMatching: false })).toEqual([]);
+        expect(searchTasks(tasks, '#release', { fuzzyMatching: false, includeCompleted: false })).toEqual([]);
     });
 
     it.each([
@@ -100,7 +140,7 @@ describe('description matching', () => {
     ])('%s', (_, fuzzyMatching: boolean, query: string, shouldMatch: boolean) => {
         const task = new TaskBuilder().description('Todo task').build();
 
-        const result = searchTasks([task], query, { fuzzyMatching });
+        const result = searchTasks([task], query, { fuzzyMatching, includeCompleted: false });
 
         expect(result).toEqual(shouldMatch ? [task] : []);
     });
@@ -172,7 +212,7 @@ describe('Global Query integration', () => {
 
             const tasks = descriptions.map((description) => new TaskBuilder().description(description).build());
 
-            const foundDescriptions = searchTasks(tasks, query, { fuzzyMatching: false }).map(
+            const foundDescriptions = searchTasks(tasks, query, { fuzzyMatching: false, includeCompleted: false }).map(
                 (task) => task.description,
             );
             expect(foundDescriptions).toEqual(expectedFoundDescriptions);
@@ -185,7 +225,10 @@ describe('sorting matched tasks', () => {
         const closeMatch = new TaskBuilder().description('Todo task').build();
         const distantMatch = new TaskBuilder().description('Take documents out').build();
 
-        const results = searchTasks([distantMatch, closeMatch], 'tdo', { fuzzyMatching: true });
+        const results = searchTasks([distantMatch, closeMatch], 'tdo', {
+            fuzzyMatching: true,
+            includeCompleted: false,
+        });
 
         expect(results).toEqual([closeMatch, distantMatch]);
     });
@@ -194,7 +237,7 @@ describe('sorting matched tasks', () => {
         const first = new TaskBuilder().description('A todo').build();
         const second = new TaskBuilder().description('B todo').build();
 
-        const results = searchTasks([second, first], 'todo', { fuzzyMatching: false });
+        const results = searchTasks([second, first], 'todo', { fuzzyMatching: false, includeCompleted: false });
 
         expect(results).toEqual([first, second]);
     });
@@ -238,7 +281,9 @@ describe('sorting matched tasks', () => {
     ])('%s', (_, query: string, descriptions: string[], expectedFoundDescriptions: string[]) => {
         const tasks = descriptions.map((description) => new TaskBuilder().description(description).build());
 
-        const foundDescriptions = searchTasks(tasks, query, { fuzzyMatching: false }).map((task) => task.description);
+        const foundDescriptions = searchTasks(tasks, query, { fuzzyMatching: false, includeCompleted: false }).map(
+            (task) => task.description,
+        );
         expect(foundDescriptions).toEqual(expectedFoundDescriptions);
     });
 
@@ -266,12 +311,12 @@ describe('sorting matched tasks', () => {
 
             const query = tasks[0].description;
 
-            const result = searchTasks(tasks, query, { fuzzyMatching: false });
+            const result = searchTasks(tasks, query, { fuzzyMatching: false, includeCompleted: false });
             expect(result.map(propertyGetter)).toEqual(expectedOrder);
 
             // Repeat the sort, with the tasks initially in reverse order
             const reversedTasks = [...tasks].reverse();
-            const reversedResult = searchTasks(reversedTasks, query, { fuzzyMatching: false });
+            const reversedResult = searchTasks(reversedTasks, query, { fuzzyMatching: false, includeCompleted: false });
             expect(reversedResult.map(propertyGetter)).toEqual(expectedOrder);
         }
 

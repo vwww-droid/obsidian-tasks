@@ -65,6 +65,7 @@ export type TASK_FORMATS = typeof TASK_FORMATS; // For convenience to make some 
 
 export type QuickSearchSettings = {
     fuzzyMatching: boolean;
+    includeCompleted: boolean;
 };
 
 export interface Settings {
@@ -137,6 +138,7 @@ const defaultSettings: Readonly<Settings> = {
     },
     quickSearch: {
         fuzzyMatching: true,
+        includeCompleted: false,
     },
     statusSettings: new StatusSettings(),
     isShownInEditModal: defaultEditModalShowSettings,
@@ -200,6 +202,7 @@ function addNewOptionsToUserSettings<KeysAndValues>(defaultValues: KeysAndValues
 export const getSettings = (): Settings => {
     // Check to see if there are any new options that need to be added to the user's settings.
     addNewOptionsToUserSettings(Feature.settingsFlags, settings.features);
+    addNewOptionsToUserSettings(defaultSettings.quickSearch, settings.quickSearch);
     addNewOptionsToUserSettings(defaultSettings.loggingOptions.minLevels, settings.loggingOptions.minLevels);
     addNewOptionsToUserSettings(defaultSettings.debugSettings, settings.debugSettings);
 

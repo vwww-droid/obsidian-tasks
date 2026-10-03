@@ -1,19 +1,20 @@
 import { type App, Modal, Setting } from 'obsidian';
+import type { QuickSearchSettings } from '../Config/Settings';
 
 export interface QuickSearchOptionsModalParams {
     app: App;
-    fuzzyMatching: boolean;
-    onChange: (fuzzyMatching: boolean) => Promise<void>;
+    quickSearch: QuickSearchSettings;
+    onChange: (settings: Partial<QuickSearchSettings>) => Promise<void>;
 }
 
 /** Allows users to change Quick Search behaviour without leaving the search modal. */
 export class QuickSearchOptionsModal extends Modal {
-    private readonly fuzzyMatching: boolean;
-    private readonly onChange: (fuzzyMatching: boolean) => Promise<void>;
+    private readonly quickSearch: QuickSearchSettings;
+    private readonly onChange: (settings: Partial<QuickSearchSettings>) => Promise<void>;
 
-    constructor({ app, fuzzyMatching, onChange }: QuickSearchOptionsModalParams) {
+    constructor({ app, quickSearch, onChange }: QuickSearchOptionsModalParams) {
         super(app);
-        this.fuzzyMatching = fuzzyMatching;
+        this.quickSearch = quickSearch;
         this.onChange = onChange;
     }
 
@@ -21,7 +22,15 @@ export class QuickSearchOptionsModal extends Modal {
         this.titleEl.setText('Quick search');
 
         new Setting(this.contentEl).setName('Fuzzy matching').addToggle((toggle) => {
-            toggle.setValue(this.fuzzyMatching).onChange(async (value) => await this.onChange(value));
+            toggle
+                .setValue(this.quickSearch.fuzzyMatching)
+                .onChange(async (value) => await this.onChange({ fuzzyMatching: value }));
+        });
+
+        new Setting(this.contentEl).setName('Include completed tasks').addToggle((toggle) => {
+            toggle
+                .setValue(this.quickSearch.includeCompleted)
+                .onChange(async (value) => await this.onChange({ includeCompleted: value }));
         });
     }
 

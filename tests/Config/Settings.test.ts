@@ -85,10 +85,27 @@ describe('resetSettings behaviour', () => {
 
     it('should enable fuzzy Quick Search by default and retain a loaded value', () => {
         expect(getSettings().quickSearch.fuzzyMatching).toBe(true);
+        expect(getSettings().quickSearch.includeCompleted).toBe(false);
 
-        updateSettings({ quickSearch: { fuzzyMatching: false } });
+        updateSettings({ quickSearch: { fuzzyMatching: false, includeCompleted: false } });
 
         expect(getSettings().quickSearch.fuzzyMatching).toBe(false);
+    });
+
+    it('should backfill old Quick Search settings without resetting fuzzy matching', () => {
+        const oldSettings = JSON.parse('{"quickSearch":{"fuzzyMatching":false}}');
+        updateSettings(oldSettings);
+
+        expect(getSettings().quickSearch).toEqual({ fuzzyMatching: false, includeCompleted: false });
+    });
+
+    it('should retain both Quick Search preferences through a saved settings round trip', () => {
+        updateSettings({ quickSearch: { fuzzyMatching: false, includeCompleted: true } });
+        const savedSettings = JSON.parse(JSON.stringify(getSettings()));
+        resetSettings();
+        updateSettings(savedSettings);
+
+        expect(getSettings().quickSearch).toEqual({ fuzzyMatching: false, includeCompleted: true });
     });
 
     it('should completely remove properties not in defaultSettings', () => {

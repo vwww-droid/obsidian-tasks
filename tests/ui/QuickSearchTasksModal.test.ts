@@ -1,6 +1,10 @@
 import moment from 'moment';
-import { Notice } from 'obsidian';
+import { Notice, Setting, SuggestModal, type ToggleComponent } from 'obsidian';
+import { mockApp } from '../__mocks__/obsidian';
+import { QuickSearchOptionsModal } from '../../src/ui/QuickSearchOptionsModal';
+import { getSettings, resetSettings, updateSettings } from '../../src/Config/Settings';
 
+import type { Task } from '../../src/Task/Task';
 import { TaskBuilder } from '../TestingTools/TaskBuilder';
 import { Priority } from '../../src/Task/Priority';
 import {
@@ -204,5 +208,103 @@ describe('Opening a selected task', () => {
 
         expect(error).toHaveBeenCalledWith('Tasks: Could not open task source.', expect.any(Error));
         error.mockRestore();
+    });
+});
+
+describe('Quick Search options', () => {
+    let toggles: { value: boolean; change: (value: boolean) => Promise<void> }[];
+
+    beforeEach(() => {
+        resetSettings();
+        toggles = [];
+        vi.spyOn(Setting.prototype, 'addToggle').mockImplementation(function (this: Setting, callback) {
+            const record = { value: false, change: async (_value: boolean) => {} };
+            const toggle = {
+                setValue(value: boolean) {
+                    record.value = value;
+                    return this;
+                },
+                onChange(change: (value: boolean) => Promise<void>) {
+                    record.change = change;
+                    return this;
+                },
+            } as ToggleComponent;
+            callback(toggle);
+            toggles.push(record);
+            return this;
+        });
+        vi.spyOn(QuickSearchOptionsModal.prototype, 'open').mockImplementation(function (
+            this: QuickSearchOptionsModal,
+        ) {
+            this.titleEl.setText = (text: string) => {
+                this.titleEl.textContent = text;
+            };
+            this.onOpen();
+        });
+        vi.spyOn(SuggestModal.prototype, 'setPlaceholder').mockImplementation(function (
+            this: SuggestModal<Task>,
+            placeholder,
+        ) {
+            if (this.inputEl) this.inputEl.placeholder = placeholder;
+        });
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        resetSettings();
+    });
+
+    function openOptions(onSaveSettings = vi.fn(async () => {})) {
+        const modal = new QuickSearchTasksModal(mockApp, () => tasks, onSaveSettings);
+        modal.inputEl = document.createElement('input');
+        modal.modalEl.appendChild(modal.inputEl);
+        modal.onOpen();
+        modal.modalEl.querySelector('button')?.click();
+        return modal;
+    }
+
+    it('should open with persisted values and preserve independent preferences across sequential toggles', async () => {
+        updateSettings({ quickSearch: { fuzzyMatching: false, includeCompleted: true } });
+        const save = vi.fn(async () => {});
+        const modal = openOptions(save);
+        expect(toggles.map((toggle) => toggle.value)).toEqual([false, true]);
+        await toggles[0].change(true);
+        expect(getSettings().quickSearch).toEqual({ fuzzyMatching: true, includeCompleted: true });
+        await toggles[1].change(false);
+        expect(getSettings().quickSearch).toEqual({ fuzzyMatching: true, includeCompleted: false });
+        expect(modal.getSuggestions('release')).not.toContain(releaseCompleted);
+        expect(save).toHaveBeenCalledTimes(2);
+    });
+
+    it('should preserve a setting changed by another writer while options remain open', async () => {
+        openOptions();
+        updateSettings({ quickSearch: { fuzzyMatching: false, includeCompleted: false } });
+        await toggles[1].change(true);
+        expect(getSettings().quickSearch).toEqual({ fuzzyMatching: false, includeCompleted: true });
+    });
+
+    it('should refresh results and scope immediately while persistence is pending', async () => {
+        let finishSave: () => void = () => {};
+        const saved = new Promise<void>((resolve) => {
+            finishSave = resolve;
+        });
+        const modal = openOptions(vi.fn(() => saved));
+        expect(toggles.map((toggle) => toggle.value)).toEqual([true, false]);
+        const refreshedResults: Task[][] = [];
+        modal.inputEl.addEventListener('input', () => refreshedResults.push(modal.getSuggestions('release')));
+        const pendingChange = toggles[1].change(true);
+        expect(modal.inputEl.placeholder).toBe('Search tasks');
+        expect(modal.emptyStateText).toBe('Type to search tasks.');
+        expect(refreshedResults).toHaveLength(1);
+        expect(refreshedResults[0]).toContain(releaseCompleted);
+        const pendingFuzzyChange = toggles[0].change(false);
+        expect(getSettings().quickSearch).toEqual({ fuzzyMatching: false, includeCompleted: true });
+        const pendingScopeChange = toggles[1].change(false);
+        expect(modal.inputEl.placeholder).toBe('Search incomplete tasks');
+        expect(modal.emptyStateText).toBe('Type to search incomplete tasks.');
+        expect(refreshedResults[1]).toContain(releaseCompleted);
+        expect(refreshedResults[2]).not.toContain(releaseCompleted);
+        finishSave();
+        await Promise.all([pendingChange, pendingFuzzyChange, pendingScopeChange]);
     });
 });

@@ -5,7 +5,7 @@
 
 import { type App, Component, MarkdownRenderer, Notice, SuggestModal, setIcon } from 'obsidian';
 import type { Task } from '../Task/Task';
-import { TASK_FORMATS, getSettings, updateSettings } from '../Config/Settings';
+import { type QuickSearchSettings, TASK_FORMATS, getSettings, updateSettings } from '../Config/Settings';
 import { TaskLayoutComponent } from '../Layout/TaskLayoutOptions';
 import { findTasksByDescription } from '../lib/QuickSearchTasks';
 import { GlobalFilter } from '../Config/GlobalFilter';
@@ -59,16 +59,6 @@ export async function openTaskAtSourceLocation(task: Task, app: App): Promise<vo
     }
 }
 
-async function saveFuzzyMatchingSetting(
-    fuzzyMatching: boolean,
-    onSaveSettings: () => Promise<void>,
-    onChange: () => void,
-): Promise<void> {
-    updateSettings({ quickSearch: { fuzzyMatching } });
-    onChange();
-    await onSaveSettings();
-}
-
 export class QuickSearchTasksModal extends SuggestModal<Task> {
     private readonly renderComponents: Component[] = [];
 
@@ -78,8 +68,7 @@ export class QuickSearchTasksModal extends SuggestModal<Task> {
         private readonly onSaveSettings: () => Promise<void>,
     ) {
         super(app);
-        this.setPlaceholder('Search incomplete tasks');
-        this.emptyStateText = 'Type to search incomplete tasks.';
+        this.updateSearchScope();
     }
 
     public onOpen(): void {
@@ -101,13 +90,23 @@ export class QuickSearchTasksModal extends SuggestModal<Task> {
         optionsButton.onclick = () => {
             new QuickSearchOptionsModal({
                 app: this.app,
-                fuzzyMatching: getSettings().quickSearch.fuzzyMatching,
-                onChange: async (fuzzyMatching) =>
-                    await saveFuzzyMatchingSetting(fuzzyMatching, this.onSaveSettings, () =>
-                        this.inputEl.dispatchEvent(new Event('input', { bubbles: true })),
-                    ),
+                quickSearch: { ...getSettings().quickSearch },
+                onChange: async (settings) => await this.saveQuickSearchSettings(settings),
             }).open();
         };
+    }
+
+    private updateSearchScope(): void {
+        const scope = getSettings().quickSearch.includeCompleted ? 'tasks' : 'incomplete tasks';
+        this.setPlaceholder(`Search ${scope}`);
+        this.emptyStateText = `Type to search ${scope}.`;
+    }
+
+    private async saveQuickSearchSettings(settings: Partial<QuickSearchSettings>): Promise<void> {
+        updateSettings({ quickSearch: { ...getSettings().quickSearch, ...settings } });
+        this.updateSearchScope();
+        this.inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+        await this.onSaveSettings();
     }
 
     public getSuggestions(query: string): Task[] {
